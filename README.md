@@ -102,11 +102,36 @@ pytest -q
 ```
 
 قبل از Optimize باید `1 ≤ |P| ≤ 3 × |D|` باشد (مسافر کمتر از ظرفیت مجاز است؛ بیشتر از ظرفیت `422`).
+طریقه اجرا:
 
-## ساختار
 
-```
-apps/api/          FastAPI + domain + OR-Tools + OSRM client
-apps/web/          React UI (Leaflet map)
-scripts/           local-up / run-api / run-web / run-tests
-```
+پنجره ۱ — API
+
+cd /d E:\Projects\Driver\apps\api
+.venv\Scripts\activate.bat
+uvicorn app.main:app --host 0.0.0.0 --port 3847 --reload
+اگر .venv ندارید، اول این‌ها را بزنید:
+
+
+cd /d E:\Projects\Driver\apps\api
+python -m venv .venv
+.venv\Scripts\activate.bat
+pip install -r requirements.txt
+uvicorn app.main:app --host 0.0.0.0 --port 3847 --reload
+این پنجره را باز بگذارید.
+
+پنجره ۲ — Web
+
+cd /d E:\Projects\Driver\apps\web
+npm install
+npm run dev -- --port 3848 --host
+اگر قبلاً npm install زده‌اید، فقط:
+
+
+cd /d E:\Projects\Driver\apps\web
+npm run dev -- --port 3848 --host
+مرورگر
+http://localhost:3848
+
+
+
