@@ -1,0 +1,20 @@
+# Python
+apps/api/.venv/
+apps/api/**/__pycache__/
+apps/api/**/*.pyc
+apps/api/.pytest_cache/
+*.egg-info/
+.mypy_cache/
+
+# Node
+apps/web/node_modules/
+apps/web/dist/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.local
