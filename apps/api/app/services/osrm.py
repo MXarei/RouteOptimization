@@ -1,4 +1,12 @@
-"""OSRM /table client with Haversine×1.3 fallback."""
+"""
+OSRM = سرویس فاصله و شکل جاده
+
+دو نقش جدا:
+1) /table  → جدول فاصله بین نقاط (برای محاسبه OR-Tools)
+2) /route  → شکل مسیر روی خیابان (برای نمایش روی نقشه)
+
+اگر OSRM قطع باشد → fallback: Haversine × 1.3
+"""
 
 from __future__ import annotations
 
@@ -18,7 +26,7 @@ DEFAULT_OSRM_URL = "http://router.project-osrm.org"
 
 @dataclass
 class DistanceMatrix:
-    """Square distance matrix in meters (float)."""
+    """ماتریس مربعی فاصله‌ها (متر)."""
 
     distances_m: list[list[float]]
     source: str  # "osrm" | "approximate"
@@ -26,7 +34,7 @@ class DistanceMatrix:
 
 
 def _coords_param(points: list[LatLng]) -> str:
-    # OSRM expects lng,lat
+    # فرمت OSRM: lng,lat ; lng,lat ; ...
     return ";".join(f"{p.lng},{p.lat}" for p in points)
 
 
@@ -35,7 +43,10 @@ async def fetch_osrm_table(
     base_url: str | None = None,
     timeout_sec: float = 20.0,
 ) -> DistanceMatrix | None:
-    """Call OSRM /table with annotations=distance. Returns None on failure."""
+    """
+    OSRM /table = فاصله جاده‌ای بین همه جفت‌نقطه‌ها.
+    برای تابع هزینهٔ solver استفاده می‌شود.
+    """
     if len(points) < 2:
         return DistanceMatrix(
             distances_m=[[0.0]],
@@ -67,7 +78,7 @@ async def fetch_osrm_table(
         logger.warning("OSRM table size mismatch")
         return None
 
-    # Replace nulls with large penalty / approximate
+    # اگر خانه‌ای null بود، با تقریب پر می‌کنیم
     out: list[list[float]] = []
     for i in range(n):
         row: list[float] = []
@@ -84,25 +95,36 @@ async def fetch_osrm_table(
 
 
 def build_haversine_matrix(points: list[LatLng]) -> DistanceMatrix:
-    """Fallback matrix: Haversine × 1.3."""
+    """Fallback وقتی OSRM نباشد: Haversine × 1.3."""
+    import math
+
+    import numpy as np
+
     n = len(points)
-    mat: list[list[float]] = [[0.0] * n for _ in range(n)]
+    if n == 0:
+        return DistanceMatrix(distances_m=[], source="approximate", approximate=True)
+
+    lats = np.array([math.radians(p.lat) for p in points], dtype=np.float64)
+    lngs = np.array([math.radians(p.lng) for p in points], dtype=np.float64)
+    dlat = lats[:, None] - lats[None, :]
+    dlng = lngs[:, None] - lngs[None, :]
+    a = (
+        np.sin(dlat / 2) ** 2
+        + np.cos(lats)[:, None] * np.cos(lats)[None, :] * np.sin(dlng / 2) ** 2
+    )
+    c = 2 * np.arctan2(np.sqrt(a), np.sqrt(1 - a))
+    mat = (6_371_000.0 * c * 1.3).tolist()
     for i in range(n):
-        for j in range(n):
-            if i == j:
-                continue
-            mat[i][j] = approximate_road_m(
-                points[i].lat, points[i].lng, points[j].lat, points[j].lng
-            )
+        mat[i][i] = 0.0
     return DistanceMatrix(distances_m=mat, source="approximate", approximate=True)
 
 
-# Public OSRM usually rejects /table above ~100 coordinates.
+# OSRM عمومی معمولاً بالای ~100 نقطه را برای /table رد می‌کند
 OSRM_POINT_LIMIT = 80
 
 
 async def get_distance_matrix(points: list[LatLng]) -> DistanceMatrix:
-    """Prefer OSRM; fall back to approximate road distance."""
+    """اول OSRM؛ اگر نشد یا نقطه زیاد بود → تقریب."""
     if len(points) > OSRM_POINT_LIMIT:
         logger.info(
             "Skipping OSRM for %s points (limit %s); using Haversine×1.3",
@@ -122,8 +144,8 @@ async def fetch_osrm_route(
     timeout_sec: float = 30.0,
 ) -> list[LatLng] | None:
     """
-    OSRM /route geometry along roads.
-    Returns ordered lat/lng points, or None on failure.
+    OSRM /route = شکل مسیر روی خیابان بین توقف‌ها.
+    فقط برای نمایش نقشه است (نه برای خودِ حل VRP).
     """
     if len(points) < 2:
         return list(points)
@@ -148,7 +170,7 @@ async def fetch_osrm_route(
     coords = data["routes"][0].get("geometry", {}).get("coordinates") or []
     if len(coords) < 2:
         return None
-    # GeoJSON is [lng, lat]
+    # GeoJSON: [lng, lat] → ما lat/lng برمی‌گردانیم
     return [LatLng(lat=float(c[1]), lng=float(c[0])) for c in coords]
 
 
@@ -156,7 +178,7 @@ async def fetch_routes_geometries(
     stop_lists: list[list[LatLng]],
     concurrency: int = 6,
 ) -> list[list[LatLng] | None]:
-    """Fetch road geometries for many routes with bounded concurrency."""
+    """برای چند مسیر هم‌زمان هندسه جاده می‌گیرد (با سقف همزمانی)."""
     import asyncio
 
     sem = asyncio.Semaphore(concurrency)

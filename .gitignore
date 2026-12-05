@@ -1,3 +1,6 @@
+# Persisted scenario (local)
+apps/api/data/scenario.json
+
 # Python
 apps/api/.venv/
 apps/api/**/__pycache__/
@@ -18,3 +21,4 @@ Thumbs.db
 *.log
 .env
 .env.local
+apps/api/.env

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bring up API (3847) and Web (3848) locally.
+# Bring up API (8000) and Web (5173) locally.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,8 +21,8 @@ else
 fi
 pip install -q -r requirements.txt
 
-echo "==> Starting API on :3847"
-uvicorn app.main:app --host 0.0.0.0 --port 3847 --reload &
+echo "==> Starting API on :8000"
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload &
 API_PID=$!
 
 cleanup() {
@@ -37,6 +37,6 @@ if [[ ! -d node_modules ]]; then
   npm install
 fi
 
-echo "==> Starting Web on :3848"
-echo "Open http://localhost:3848"
-npm run dev -- --port 3848 --host
+echo "==> Starting Web on :5173"
+echo "Open http://localhost:5173"
+npm run dev

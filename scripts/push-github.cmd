@@ -8,7 +8,7 @@ if not exist .git (
 git add .
 git status
 
-git commit -m "Initial commit: driver passenger VRP optimizer"
+git commit -m "Initial commit: RouteOptimization VRP optimizer"
 if errorlevel 1 (
   echo.
   echo Commit failed or nothing to commit. If identity error, run:

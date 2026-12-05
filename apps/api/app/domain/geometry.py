@@ -1,15 +1,21 @@
-"""Haversine geometry helpers."""
+"""
+فاصلهٔ جغرافیایی (بدون جاده).
+
+Haversine = فاصلهٔ خط‌صیق روی کره زمین بین دو مختصات GPS.
+برای Near Assignment و fallback وقتی OSRM در دسترس نیست استفاده می‌شود.
+"""
 
 from __future__ import annotations
 
 import math
 
 EARTH_RADIUS_M = 6_371_000.0
+# جاده معمولاً از خط صاف بلندتر است؛ 1.3 یک تقریب ساده است
 ROAD_FACTOR = 1.3
 
 
 def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
-    """Great-circle distance in meters between two WGS84 points."""
+    """فاصله خط‌صیق روی زمین (متر) بین دو نقطه."""
     phi1 = math.radians(lat1)
     phi2 = math.radians(lat2)
     d_phi = math.radians(lat2 - lat1)
@@ -24,5 +30,5 @@ def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 
 
 def approximate_road_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
-    """Haversine scaled by ROAD_FACTOR as a coarse road-distance proxy."""
+    """تقریب فاصله جاده‌ای ≈ Haversine × 1.3 (وقتی OSRM نباشد)."""
     return haversine_m(lat1, lng1, lat2, lng2) * ROAD_FACTOR

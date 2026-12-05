@@ -1,4 +1,4 @@
-# Driver Route Optimizer
+# RouteOptimization
 
 بهینه‌سازی تخصیص مسافر و مسیریابی رانندگان با Google OR-Tools (Multi-Depot VRP).
 
@@ -16,8 +16,8 @@
 
 | سرویس | پورت | تکنولوژی |
 |-------|------|----------|
-| API   | 3847 | Python FastAPI + OR-Tools |
-| Web   | 3848 | React + TypeScript + Vite + Leaflet + Tailwind |
+| API   | 8000 | Python FastAPI + OR-Tools |
+| Web   | 5173 | React + TypeScript + Vite + Leaflet + Tailwind |
 
 مرکز پیش‌فرض نقشه: اصفهان `(32.6546, 51.6680)`.
 
@@ -28,29 +28,76 @@
 - Python 3.11+
 - Node.js 20+
 - (اختیاری) OSRM؛ اگر نباشد فاصله تقریبی در UI با برچسب `approximate` نشان داده می‌شود
+- (اختیاری ولی توصیه‌شده) PostgreSQL — اسکریپت راه‌اندازی:
+
+```bat
+cd /d E:\Projects\Driver
+scripts\setup-db.cmd
+```
+
+آدرس پیش‌فرض بعد از Docker:
+
+```text
+postgresql://RouteOptimization:RouteOptimization@localhost:5433/RouteOptimization
+```
+
+Schema داخل DB هم `RouteOptimization` است (جداول مثل `RouteOptimization.drivers`).
+
+اتصال فعلی API از `apps/api/.env` خوانده می‌شود:
+
+```text
+Server=localhost;Port=5432;Database=postgres;User Id=postgres;Password=Abc#1234
+Schema=RouteOptimization
+```
+
+اعمال schema روی سرور:
+
+```bat
+cd /d E:\Projects\Driver
+scripts\apply-schema-remote.cmd
+```
+
+سپس در venv:
+
+```bat
+cd /d E:\Projects\Driver\apps\api
+.venv\Scripts\activate.bat
+pip install -r requirements.txt
+```
+
+جزئیات: `scripts/db/README.md`
 
 ## اجرای سریع (Windows)
 
-دو ترمینال PowerShell:
+### یک‌کلیکه (پیشنهادی)
 
-```powershell
-# ترمینال 1 — API
-cd E:\Projects\Driver
-.\scripts\run-api.ps1
+دابل‌کلیک روی:
 
-# ترمینال 2 — Web
-cd E:\Projects\Driver
-.\scripts\run-web.ps1
+`E:\Projects\Driver\RouteOptimization-Start.bat`
+
+یا در CMD:
+
+```bat
+cd /d E:\Projects\Driver
+scripts\start-all.cmd
 ```
 
-یا یکجا:
+این اسکریپت: venv/پکیج‌ها، schema دیتابیس، API (`8000`) و Web (`5173`) را بالا می‌آورد و مرورگر را باز می‌کند.
 
-```powershell
-cd E:\Projects\Driver
-.\scripts\local-up.ps1
+### دستی (دو ترمینال)
+
+```bat
+cd /d E:\Projects\Driver\apps\api
+.venv\Scripts\activate.bat
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-سپس باز کنید: http://localhost:3848
+```bat
+cd /d E:\Projects\Driver\apps\web
+npm run dev
+```
+
+سپس: http://localhost:5173
 
 ## اجرای سریع (Linux / macOS / Git Bash)
 

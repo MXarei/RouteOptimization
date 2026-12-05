@@ -42,6 +42,7 @@ def test_optimize_allows_fewer_than_capacity(client: TestClient, monkeypatch):
         return None
 
     monkeypatch.setattr(osrm_mod, "fetch_osrm_table", _none)
+    monkeypatch.setattr(osrm_mod, "fetch_osrm_route", _none)
 
     payload = {
         "drivers": [{"id": "d1", "lat": 35.70, "lng": 51.40}],
@@ -66,6 +67,7 @@ async def test_run_optimize_small(monkeypatch):
         return None
 
     monkeypatch.setattr(osrm_mod, "fetch_osrm_table", _none)
+    monkeypatch.setattr(osrm_mod, "fetch_osrm_route", _none)
 
     req = OptimizeRequest(
         drivers=[NamedPoint(id="d1", lat=35.70, lng=51.40)],
@@ -81,8 +83,51 @@ async def test_run_optimize_small(monkeypatch):
     assert resp.metrics.full_coverage is True
     assert resp.metrics.exactly_3_per_driver is True
     assert resp.metrics.approximate is True
+    assert resp.metrics.road_geometry is False
     assert len(resp.routes) == 1
     assert len(resp.routes[0].passenger_ids) == 3
+
+
+@pytest.mark.asyncio
+async def test_run_optimize_attaches_road_geometry(monkeypatch):
+    from app.models import LatLng as LL
+    from app.services import osrm as osrm_mod
+
+    async def _none(*_a, **_k):
+        return None
+
+    async def _fake_route(points, *_a, **_k):
+        # denser fake road polyline between stops
+        out = []
+        for i, p in enumerate(points):
+            out.append(p)
+            if i + 1 < len(points):
+                nxt = points[i + 1]
+                out.append(
+                    LL(
+                        lat=(p.lat + nxt.lat) / 2,
+                        lng=(p.lng + nxt.lng) / 2,
+                    )
+                )
+        return out
+
+    monkeypatch.setattr(osrm_mod, "fetch_osrm_table", _none)
+    monkeypatch.setattr(osrm_mod, "fetch_osrm_route", _fake_route)
+
+    req = OptimizeRequest(
+        drivers=[NamedPoint(id="d1", lat=35.70, lng=51.40)],
+        passengers=[
+            NamedPoint(id="p1", lat=35.705, lng=51.405),
+            NamedPoint(id="p2", lat=35.710, lng=51.410),
+            NamedPoint(id="p3", lat=35.715, lng=51.415),
+        ],
+        destination=LatLng(lat=35.6892, lng=51.3890),
+    )
+    resp = await run_optimize(req)
+    assert resp.status == "ok"
+    assert resp.metrics.road_geometry is True
+    assert resp.routes[0].path_is_road is True
+    assert len(resp.routes[0].path) > len(resp.routes[0].stops)
 
 
 def test_optimize_endpoint(client: TestClient, monkeypatch):
@@ -92,6 +137,7 @@ def test_optimize_endpoint(client: TestClient, monkeypatch):
         return None
 
     monkeypatch.setattr(osrm_mod, "fetch_osrm_table", _none)
+    monkeypatch.setattr(osrm_mod, "fetch_osrm_route", _none)
 
     payload = {
         "drivers": [{"id": "d1", "lat": 35.70, "lng": 51.40}],

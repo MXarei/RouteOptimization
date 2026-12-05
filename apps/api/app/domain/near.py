@@ -1,4 +1,10 @@
-"""Hard Near Assignment: each passenger may only be assigned to m nearest drivers."""
+"""
+Near Assignment = قانون همسایگی
+
+هر مسافر فقط مجاز است به k نزدیک‌ترین راننده وصل شود (نه به همه).
+نردبان k: 6 → 10 → 15 → 25 → همه
+از سخت‌گیرانه شروع می‌کنیم؛ اگر جواب نشد، k را بزرگ‌تر می‌کنیم.
+"""
 
 from __future__ import annotations
 
@@ -7,12 +13,17 @@ from dataclasses import dataclass
 from app.domain.geometry import haversine_m
 from app.models import NamedPoint
 
+# مقادیر k که به ترتیب امتحان می‌شوند
 NEAR_K_LADDER: tuple[int, ...] = (6, 10, 15, 25)
 
 
 @dataclass(frozen=True)
 class NearConstraints:
-    """passenger_id -> frozenset of allowed driver ids."""
+    """
+    نتیجه Near:
+    allowed[مسافر] = مجموعه راننده‌های مجاز برای او
+    k_used = همان k که استفاده شد
+    """
 
     allowed: dict[str, frozenset[str]]
     k_used: int
@@ -23,7 +34,7 @@ def nearest_driver_ids(
     drivers: list[NamedPoint],
     k: int,
 ) -> list[str]:
-    """Return up to k nearest driver ids by Haversine distance."""
+    """تا k تا از نزدیک‌ترین راننده‌ها به این مسافر (با Haversine)."""
     ranked = sorted(
         drivers,
         key=lambda d: haversine_m(passenger.lat, passenger.lng, d.lat, d.lng),
@@ -36,7 +47,7 @@ def build_near_constraints(
     passengers: list[NamedPoint],
     k: int,
 ) -> NearConstraints:
-    """Build hard near-assignment sets for a given k."""
+    """برای همه مسافرها، مجموعه راننده‌های مجاز را با یک k مشخص می‌سازد."""
     n_drivers = len(drivers)
     effective_k = min(k, n_drivers)
     allowed: dict[str, frozenset[str]] = {}
@@ -47,7 +58,7 @@ def build_near_constraints(
 
 
 def near_k_candidates(n_drivers: int) -> list[int]:
-    """Ladder of k values ending with all drivers if needed."""
+    """لیست kهایی که باید امتحان شوند؛ در پایان اگر لازم همه راننده‌ها."""
     seen: set[int] = set()
     out: list[int] = []
     for k in NEAR_K_LADDER:

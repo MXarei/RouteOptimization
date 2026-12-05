@@ -1,12 +1,12 @@
 {
-  "name": "driver-route-web",
+  "name": "route-optimization-web",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 3848 --host",
+    "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --port 3848"
+    "preview": "vite preview --port 5173 --host"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
