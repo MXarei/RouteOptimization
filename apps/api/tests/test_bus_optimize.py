@@ -106,18 +106,32 @@ def test_optimize_bus_rejects_over_fleet_capacity(client: TestClient):
     assert r.status_code == 422
 
 
-@pytest.mark.asyncio
-async def test_run_bus_optimize_ok(monkeypatch):
+def _stub_osrm(monkeypatch, *, geoms=None, snap=None, road=None):
     from app.services import osrm as osrm_mod
 
     async def _geoms(stop_lists, concurrency=6):
+        if geoms is not None:
+            return geoms(stop_lists)
         return [None] * len(stop_lists)
 
     async def _snap(lat, lng, base_url=None, timeout_sec=10.0):
+        if snap is not None:
+            return snap(lat, lng)
         return None
+
+    async def _road(a, b, base_url=None, timeout_sec=20.0):
+        if road is not None:
+            return road(a, b)
+        return None  # fallback approximate in service
 
     monkeypatch.setattr(osrm_mod, "fetch_routes_geometries", _geoms)
     monkeypatch.setattr(osrm_mod, "snap_to_road", _snap)
+    monkeypatch.setattr(osrm_mod, "road_distance_m", _road)
+
+
+@pytest.mark.asyncio
+async def test_run_bus_optimize_ok(monkeypatch):
+    _stub_osrm(monkeypatch)
 
     buses = [
         NamedPoint(id="b1", lat=32.64, lng=51.66),
@@ -147,16 +161,7 @@ async def test_run_bus_optimize_ok(monkeypatch):
 
 
 def test_optimize_bus_endpoint(client: TestClient, monkeypatch):
-    from app.services import osrm as osrm_mod
-
-    async def _geoms(stop_lists, concurrency=6):
-        return [None] * len(stop_lists)
-
-    async def _snap(lat, lng, base_url=None, timeout_sec=10.0):
-        return None
-
-    monkeypatch.setattr(osrm_mod, "fetch_routes_geometries", _geoms)
-    monkeypatch.setattr(osrm_mod, "snap_to_road", _snap)
+    _stub_osrm(monkeypatch)
 
     payload = {
         "buses": [
@@ -181,9 +186,7 @@ def test_optimize_bus_endpoint(client: TestClient, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_run_bus_optimize_osrm_metrics_when_all_road(monkeypatch):
-    from app.services import osrm as osrm_mod
-
-    async def _geoms(stop_lists, concurrency=6):
+    def geoms(stop_lists):
         out = []
         for stops in stop_lists:
             out.append(
@@ -196,11 +199,11 @@ async def test_run_bus_optimize_osrm_metrics_when_all_road(monkeypatch):
             )
         return out
 
-    async def _snap(lat, lng, base_url=None, timeout_sec=10.0):
-        return LatLng(lat=lat, lng=lng)
-
-    monkeypatch.setattr(osrm_mod, "fetch_routes_geometries", _geoms)
-    monkeypatch.setattr(osrm_mod, "snap_to_road", _snap)
+    _stub_osrm(
+        monkeypatch,
+        geoms=geoms,
+        snap=lambda lat, lng: LatLng(lat=lat, lng=lng),
+    )
 
     buses = [NamedPoint(id="b1", lat=32.64, lng=51.66)]
     pax = [
@@ -221,16 +224,7 @@ async def test_run_bus_optimize_osrm_metrics_when_all_road(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_run_bus_optimize_approximate_when_geometry_missing(monkeypatch):
-    from app.services import osrm as osrm_mod
-
-    async def _geoms(stop_lists, concurrency=6):
-        return [None] * len(stop_lists)
-
-    async def _snap(lat, lng, base_url=None, timeout_sec=10.0):
-        return None
-
-    monkeypatch.setattr(osrm_mod, "fetch_routes_geometries", _geoms)
-    monkeypatch.setattr(osrm_mod, "snap_to_road", _snap)
+    _stub_osrm(monkeypatch)
 
     buses = [NamedPoint(id="b1", lat=32.64, lng=51.66)]
     pax = [

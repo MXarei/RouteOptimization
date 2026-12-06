@@ -1,0 +1,47 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.2, pytest-8.3.4, pluggy-1.7.0 -- E:\Projects\Driver\apps\api\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: E:\Projects\Driver\apps\api
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0, asyncio-0.25.0
+asyncio: mode=Mode.AUTO, asyncio_default_fixture_loop_scope=function
+collecting ... collected 40 items
+
+tests/test_bus_assign.py::test_assign_prefers_bus_closer_to_station PASSED [  2%]
+tests/test_bus_assign.py::test_assign_cost_includes_destination_leg PASSED [  5%]
+tests/test_bus_assign.py::test_greedy_assigns_unique_buses PASSED        [  7%]
+tests/test_bus_assign.py::test_assign_empty_clusters PASSED              [ 10%]
+tests/test_bus_optimize.py::test_cluster_respects_capacity PASSED        [ 12%]
+tests/test_bus_optimize.py::test_cluster_infeasible_when_not_enough_buses PASSED [ 15%]
+tests/test_bus_optimize.py::test_cluster_uses_haversine_not_raw_latlng_bias PASSED [ 17%]
+tests/test_bus_optimize.py::test_cluster_multi_restart_param_exists PASSED [ 20%]
+tests/test_bus_optimize.py::test_cluster_scattered_1000_with_23_buses PASSED [ 22%]
+tests/test_bus_optimize.py::test_optimize_bus_rejects_over_fleet_capacity PASSED [ 25%]
+tests/test_bus_optimize.py::test_run_bus_optimize_ok PASSED              [ 27%]
+tests/test_bus_optimize.py::test_optimize_bus_endpoint PASSED            [ 30%]
+tests/test_bus_optimize.py::test_run_bus_optimize_osrm_metrics_when_all_road PASSED [ 32%]
+tests/test_bus_optimize.py::test_run_bus_optimize_approximate_when_geometry_missing PASSED [ 35%]
+tests/test_bus_station.py::test_station_candidates_include_medoid_and_mean PASSED [ 37%]
+tests/test_bus_station.py::test_choose_best_station_prefers_lower_access_snap PASSED [ 40%]
+tests/test_bus_station.py::test_choose_best_station_fallback_when_no_snap PASSED [ 42%]
+tests/test_bus_station.py::test_score_station_access_increases_with_distance PASSED [ 45%]
+tests/test_bus_station.py::test_snap_to_road_parses_nearest PASSED       [ 47%]
+tests/test_bus_station.py::test_snap_to_road_returns_none_on_error PASSED [ 50%]
+tests/test_feasibility.py::test_feasible_simple PASSED                   [ 52%]
+tests/test_feasibility.py::test_infeasible_over_capacity_on_one_driver PASSED [ 55%]
+tests/test_feasibility.py::test_feasible_two_drivers_partition PASSED    [ 57%]
+tests/test_feasibility.py::test_infeasible_hall_violation PASSED         [ 60%]
+tests/test_geometry.py::test_haversine_zero PASSED                       [ 62%]
+tests/test_geometry.py::test_haversine_tehran_short_hop PASSED           [ 65%]
+tests/test_geometry.py::test_approximate_scales_haversine PASSED         [ 67%]
+tests/test_near.py::test_nearest_driver_ids_order PASSED                 [ 70%]
+tests/test_near.py::test_build_near_constraints_caps_at_n_drivers PASSED [ 72%]
+tests/test_near.py::test_near_k_ladder_ends_with_all PASSED              [ 75%]
+tests/test_near.py::test_near_k_candidates_small_fleet PASSED            [ 77%]
+tests/test_optimize.py::test_health PASSED                               [ 80%]
+tests/test_optimize.py::test_optimize_rejects_over_capacity PASSED       [ 82%]
+tests/test_optimize.py::test_optimize_allows_fewer_than_capacity PASSED  [ 85%]
+tests/test_optimize.py::test_run_optimize_small PASSED                   [ 87%]
+tests/test_optimize.py::test_run_optimize_attaches_road_geometry PASSED  [ 90%]
+tests/test_optimize.py::test_optimize_endpoint 

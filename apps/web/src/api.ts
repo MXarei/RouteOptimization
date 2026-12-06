@@ -50,11 +50,19 @@ export async function optimizeBusRoutes(
   passengers: Point[],
   destination: LatLng,
 ): Promise<BusOptimizeResponse> {
-  const res = await fetch(`${API_BASE}/optimize-bus`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ buses, passengers, destination }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/optimize-bus`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ buses, passengers, destination }),
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(
+      `ارتباط با سرور قطع شد (${msg}). معمولاً یعنی محاسبات خیلی طول کشیده یا API ری‌استارت شده. دوباره تلاش کنید؛ دموی بزرگ ممکن است چند دقیقه طول بکشد.`,
+    );
+  }
 
   if (!res.ok) {
     let detail = res.statusText;

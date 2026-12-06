@@ -158,6 +158,9 @@ class RouteStop(BaseModel):
 
 
 BUS_CAPACITY = 44
+# تعادل دقت: دسترسی مسافر مهم‌تر از حرکت اتوبوس (وزن ۲:۱)
+BUS_WEIGHT_ACCESS = 2.0
+BUS_WEIGHT_BUS = 1.0
 
 
 class BusOptimizeRequest(BaseModel):

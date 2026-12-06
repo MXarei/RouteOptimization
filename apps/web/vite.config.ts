@@ -12,9 +12,9 @@ export default defineConfig({
       "/api": {
         target: "http://127.0.0.1:8000",
         changeOrigin: true,
-        // ultra mode may run up to ~30 minutes
-        timeout: 35 * 60 * 1000,
-        proxyTimeout: 35 * 60 * 1000,
+        // bus weighted OSRM solve can run a long time on large demos
+        timeout: 120 * 60 * 1000,
+        proxyTimeout: 120 * 60 * 1000,
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
     },

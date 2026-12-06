@@ -24,6 +24,19 @@ logger = logging.getLogger(__name__)
 DEFAULT_OSRM_URL = "http://router.project-osrm.org"
 
 
+def _resolve_osrm_base(base_url: str | None = None) -> str:
+    """پایهٔ معتبر OSRM؛ اگر env خراب باشد (مثلاً فقط '/') به پیش‌فرض برمی‌گردد."""
+    raw = (base_url or os.getenv("OSRM_URL") or DEFAULT_OSRM_URL).strip().rstrip("/")
+    if not raw.startswith("http://") and not raw.startswith("https://"):
+        logger.warning(
+            "Invalid OSRM_URL %r — falling back to %s",
+            raw or os.getenv("OSRM_URL"),
+            DEFAULT_OSRM_URL,
+        )
+        return DEFAULT_OSRM_URL
+    return raw
+
+
 @dataclass
 class DistanceMatrix:
     """ماتریس مربعی فاصله‌ها (متر)."""
@@ -54,7 +67,7 @@ async def fetch_osrm_table(
             approximate=False,
         )
 
-    url_base = (base_url or os.getenv("OSRM_URL") or DEFAULT_OSRM_URL).rstrip("/")
+    url_base = _resolve_osrm_base(base_url)
     coords = _coords_param(points)
     url = f"{url_base}/table/v1/driving/{coords}"
     params = {"annotations": "distance"}
@@ -150,7 +163,7 @@ async def fetch_osrm_route(
     if len(points) < 2:
         return list(points)
 
-    url_base = (base_url or os.getenv("OSRM_URL") or DEFAULT_OSRM_URL).rstrip("/")
+    url_base = _resolve_osrm_base(base_url)
     url = f"{url_base}/route/v1/driving/{_coords_param(points)}"
     params = {"overview": "full", "geometries": "geojson"}
 
@@ -190,6 +203,91 @@ async def fetch_routes_geometries(
     return list(await asyncio.gather(*[one(pts) for pts in stop_lists]))
 
 
+def _pair_key(a: LatLng, b: LatLng) -> tuple[float, float, float, float]:
+    return (round(a.lat, 6), round(a.lng, 6), round(b.lat, 6), round(b.lng, 6))
+
+
+async def road_distance_m(
+    a: LatLng,
+    b: LatLng,
+    base_url: str | None = None,
+    timeout_sec: float = 20.0,
+    client: httpx.AsyncClient | None = None,
+) -> float | None:
+    """فاصله جاده‌ای OSRM /route (متر). None اگر سرویس در دسترس نباشد."""
+    if abs(a.lat - b.lat) < 1e-9 and abs(a.lng - b.lng) < 1e-9:
+        return 0.0
+    url_base = _resolve_osrm_base(base_url)
+    url = f"{url_base}/route/v1/driving/{_coords_param([a, b])}"
+    params = {"overview": "false"}
+    try:
+        if client is None:
+            async with httpx.AsyncClient(timeout=timeout_sec) as owned:
+                resp = await owned.get(url, params=params)
+                resp.raise_for_status()
+                data = resp.json()
+        else:
+            resp = await client.get(url, params=params)
+            resp.raise_for_status()
+            data = resp.json()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("OSRM road distance failed: %s", exc)
+        return None
+    if data.get("code") != "Ok" or not data.get("routes"):
+        return None
+    dist = data["routes"][0].get("distance")
+    if dist is None:
+        return None
+    return float(dist)
+
+
+async def prefetch_road_distances(
+    pairs: list[tuple[LatLng, LatLng]],
+    *,
+    concurrency: int = 12,
+    base_url: str | None = None,
+    timeout_sec: float = 20.0,
+) -> dict[tuple[float, float, float, float], float]:
+    """
+    چند جفت فاصله را موازی می‌گیرد.
+    کلید = مختصات گردشده؛ مقدار همیشه متر (OSRM یا Haversine×1.3).
+    """
+    import asyncio
+
+    unique: dict[tuple[float, float, float, float], tuple[LatLng, LatLng]] = {}
+    for a, b in pairs:
+        key = _pair_key(a, b)
+        rev = _pair_key(b, a)
+        if key in unique or rev in unique:
+            continue
+        unique[key] = (a, b)
+
+    out: dict[tuple[float, float, float, float], float] = {}
+    if not unique:
+        return out
+
+    sem = asyncio.Semaphore(concurrency)
+    items = list(unique.items())
+
+    async with httpx.AsyncClient(timeout=timeout_sec) as client:
+
+        async def one(
+            key: tuple[float, float, float, float], a: LatLng, b: LatLng
+        ) -> None:
+            async with sem:
+                road = await road_distance_m(
+                    a, b, base_url=base_url, timeout_sec=timeout_sec, client=client
+                )
+            if road is None:
+                road = approximate_road_m(a.lat, a.lng, b.lat, b.lng)
+            out[key] = float(road)
+            out[_pair_key(b, a)] = float(road)
+
+        await asyncio.gather(*[one(k, a, b) for k, (a, b) in items])
+
+    return out
+
+
 async def snap_to_road(
     lat: float,
     lng: float,
@@ -197,7 +295,7 @@ async def snap_to_road(
     timeout_sec: float = 10.0,
 ) -> LatLng | None:
     """نزدیک‌ترین نقطه روی شبکهٔ driving (OSRM /nearest)."""
-    url_base = (base_url or os.getenv("OSRM_URL") or DEFAULT_OSRM_URL).rstrip("/")
+    url_base = _resolve_osrm_base(base_url)
     url = f"{url_base}/nearest/v1/driving/{lng},{lat}"
     try:
         async with httpx.AsyncClient(timeout=timeout_sec) as client:

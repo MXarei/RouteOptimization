@@ -1,11 +1,12 @@
 """
-pipeline بهینه‌سازی اتوبوس:
+pipeline بهینه‌سازی اتوبوس (اولویت دقت، وزن ۲:۱):
 
 1) چک ظرفیت ناوگان
-2) خوشه‌بندی مسافر (سقف ۴۴) + ایستگاه medoid
-3) snap ایستگاه روی جاده (کمینه دسترسی مسافرها)
-4) تخصیص اتوبوس به ایستگاه (depot→station + station→destination)
-5) مسیر: مبدأ اتوبوس → ایستگاه → مقصد (+ هندسه OSRM و متریک صادقانه)
+2) خوشه‌بندی مسافر (سقف ۴۴)
+3) تخصیص همزمان اتوبوس+ایستگاه:
+   cost = 2×Σ(مسافر→ایستگاه) + 1×(اتوبوس→ایستگاه) + 1×(ایستگاه→مقصد)
+   فاصله ترجیحاً OSRM
+4) مسیر: مبدأ اتوبوس → ایستگاه → مقصد (+ هندسه OSRM و متریک صادقانه)
 """
 
 from __future__ import annotations
@@ -14,13 +15,8 @@ import logging
 import math
 import time
 
-from app.domain.bus_assign import assign_buses_to_clusters
-from app.domain.bus_cluster import (
-    PassengerCluster,
-    choose_best_station,
-    cluster_passengers,
-    station_candidates,
-)
+from app.domain.bus_assign import assign_buses_and_stations
+from app.domain.bus_cluster import cluster_passengers
 from app.domain.geometry import approximate_road_m, path_length_haversine_m
 from app.models import (
     BUS_CAPACITY,
@@ -37,32 +33,28 @@ from app.services import osrm as osrm_svc
 logger = logging.getLogger(__name__)
 
 
-async def _finalize_stations_on_road(
-    clusters: list[PassengerCluster],
-    passengers: list,
-) -> tuple[list[PassengerCluster], bool]:
-    """هر خوشه: کاندید → OSRM nearest → بهترین دسترسی برای همه مسافرها."""
-    final: list[PassengerCluster] = []
-    snap_flags: list[bool] = []
-    for cluster in clusters:
-        idxs = cluster.passenger_indices
-        cands = station_candidates(idxs, passengers)
-        snaps = [await osrm_svc.snap_to_road(c.lat, c.lng) for c in cands]
-        fallback = LatLng(lat=cluster.station_lat, lng=cluster.station_lng)
-        station, snapped = choose_best_station(
-            cands, snaps, idxs, passengers, fallback
-        )
-        snap_flags.append(snapped)
-        final.append(
-            PassengerCluster(
-                passenger_indices=idxs,
-                station_lat=station.lat,
-                station_lng=station.lng,
-                station_passenger_index=cluster.station_passenger_index,
-            )
-        )
-    stations_snapped = all(snap_flags) if snap_flags else False
-    return final, stations_snapped
+def _cache_key(a: LatLng, b: LatLng) -> tuple[float, float, float, float]:
+    return (round(a.lat, 6), round(a.lng, 6), round(b.lat, 6), round(b.lng, 6))
+
+
+async def _cached_road_m(
+    a: LatLng,
+    b: LatLng,
+    cache: dict[tuple[float, float, float, float], float],
+) -> float:
+    key = _cache_key(a, b)
+    if key in cache:
+        return cache[key]
+    rev = _cache_key(b, a)
+    if rev in cache:
+        cache[key] = cache[rev]
+        return cache[key]
+    road = await osrm_svc.road_distance_m(a, b)
+    if road is None:
+        road = approximate_road_m(a.lat, a.lng, b.lat, b.lng)
+    cache[key] = float(road)
+    cache[rev] = float(road)
+    return float(road)
 
 
 async def run_bus_optimize(req: BusOptimizeRequest) -> BusOptimizeResponse:
@@ -101,12 +93,31 @@ async def run_bus_optimize(req: BusOptimizeRequest) -> BusOptimizeResponse:
             ),
         )
 
-    clusters, stations_snapped = await _finalize_stations_on_road(
-        clusters, passengers
-    )
+    dist_cache: dict[tuple[float, float, float, float], float] = {}
 
-    bus_of_cluster = assign_buses_to_clusters(buses, clusters, destination)
-    if any(b is None for b in bus_of_cluster):
+    async def dist_fn(a: LatLng, b: LatLng) -> float:
+        return await _cached_road_m(a, b, dist_cache)
+
+    async def snap_fn(lat: float, lng: float) -> LatLng | None:
+        return await osrm_svc.snap_to_road(lat, lng)
+
+    async def prefetch_fn(
+        pairs: list[tuple[LatLng, LatLng]],
+    ) -> dict[tuple[float, float, float, float], float]:
+        warmed = await osrm_svc.prefetch_road_distances(pairs, concurrency=12)
+        dist_cache.update(warmed)
+        return warmed
+
+    assignments, stations_snapped = await assign_buses_and_stations(
+        buses,
+        clusters,
+        passengers,
+        destination,
+        dist_fn=dist_fn,
+        snap_fn=snap_fn,
+        prefetch_fn=prefetch_fn,
+    )
+    if any(a is None for a in assignments):
         elapsed = time.perf_counter() - t0
         return BusOptimizeResponse(
             routes=[],
@@ -118,31 +129,26 @@ async def run_bus_optimize(req: BusOptimizeRequest) -> BusOptimizeResponse:
 
     stations: list[BusStation] = []
     routes: list[DriverRoute] = []
-    for c_idx, cluster in enumerate(clusters):
-        bus_idx = bus_of_cluster[c_idx]
-        assert bus_idx is not None
-        bus = buses[bus_idx]
+    for c_idx, (cluster, asg) in enumerate(zip(clusters, assignments, strict=True)):
+        assert asg is not None
+        bus = buses[asg.bus_index]
+        station = asg.station
         pax_ids = [passengers[i].id for i in cluster.passenger_indices]
         station_id = f"s{c_idx + 1}"
         stations.append(
             BusStation(
                 id=station_id,
-                lat=cluster.station_lat,
-                lng=cluster.station_lng,
+                lat=station.lat,
+                lng=station.lng,
                 passenger_ids=pax_ids,
                 bus_id=bus.id,
             )
         )
 
-        leg1 = approximate_road_m(
-            bus.lat, bus.lng, cluster.station_lat, cluster.station_lng
+        leg1 = await dist_fn(
+            LatLng(lat=bus.lat, lng=bus.lng), station
         )
-        leg2 = approximate_road_m(
-            cluster.station_lat,
-            cluster.station_lng,
-            destination.lat,
-            destination.lng,
-        )
+        leg2 = await dist_fn(station, destination)
         dist = leg1 + leg2
         stops = [
             RouteStop(
@@ -154,8 +160,8 @@ async def run_bus_optimize(req: BusOptimizeRequest) -> BusOptimizeResponse:
             RouteStop(
                 kind="station",
                 id=station_id,
-                lat=cluster.station_lat,
-                lng=cluster.station_lng,
+                lat=station.lat,
+                lng=station.lng,
             ),
             RouteStop(
                 kind="destination",
