@@ -188,3 +188,31 @@ async def fetch_routes_geometries(
             return await fetch_osrm_route(points)
 
     return list(await asyncio.gather(*[one(pts) for pts in stop_lists]))
+
+
+async def snap_to_road(
+    lat: float,
+    lng: float,
+    base_url: str | None = None,
+    timeout_sec: float = 10.0,
+) -> LatLng | None:
+    """نزدیک‌ترین نقطه روی شبکهٔ driving (OSRM /nearest)."""
+    url_base = (base_url or os.getenv("OSRM_URL") or DEFAULT_OSRM_URL).rstrip("/")
+    url = f"{url_base}/nearest/v1/driving/{lng},{lat}"
+    try:
+        async with httpx.AsyncClient(timeout=timeout_sec) as client:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            data = resp.json()
+    except Exception as exc:  # noqa: BLE001 — soft fallback
+        logger.warning("OSRM nearest failed: %s", exc)
+        return None
+
+    if data.get("code") != "Ok" or not data.get("waypoints"):
+        logger.warning("OSRM nearest unexpected payload: %s", data.get("code"))
+        return None
+
+    loc = data["waypoints"][0].get("location")
+    if not loc or len(loc) < 2:
+        return None
+    return LatLng(lat=float(loc[1]), lng=float(loc[0]))

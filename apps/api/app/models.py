@@ -221,6 +221,8 @@ class BusOptimizeMetrics(BaseModel):
     distance_source: Literal["osrm", "approximate"]
     approximate: bool
     road_geometry: bool = False
+    """True وقتی همهٔ ایستگاه‌ها با OSRM /nearest روی جاده snap شده‌اند."""
+    stations_snapped: bool = False
 
 
 class BusOptimizeResponse(BaseModel):

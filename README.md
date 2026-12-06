@@ -4,6 +4,8 @@
 
 ## مسئله
 
+### تاکسی (MDVRP)
+
 - N راننده با مبدأ مستقل، دقیقاً 3N مسافر
 - ظرفیت هر خودرو: 3
 - مقصد مشترک برای همه
@@ -11,6 +13,14 @@
 - تابع هدف: کمینه مجموع مسافت جاده‌ای
 - Near Assignment سخت (Haversine): `k = 6 → 10 → 15 → 25 → همه`
 - ماتریس هزینه: OSRM `/table?annotations=distance` با fallback `Haversine × 1.3`
+
+### اتوبوس
+
+- N اتوبوس، حداکثر `۴۴ × N` مسافر، مقصد مشترک
+- pipeline: خوشه‌بندی ظرفیت‌دار (Haversine، چند restart) → ایستگاه روی جاده (OSRM `/nearest`، کمینه مجموع دسترسی مسافرهای خوشه) → تخصیص اتوبوس با هزینه `مبدأ→ایستگاه + ایستگاه→مقصد` → مسیر سه‌تایی
+- مسیر: `Bus Start → Station → Destination`
+- هستهٔ فاصله: `Haversine × 1.3`؛ هندسهٔ نقشه از OSRM `/route`؛ متریک فقط وقتی **همه** مسیرها جاده‌ای باشند `distance_source=osrm` می‌شود
+- در UI دکمهٔ **«دمو اتوبوس · ۲۳ اتوبوس / ۱۰۰۰ مسافر»** سناریوی پراکندهٔ اصفهان و اطراف را بار می‌کند
 
 ## معماری
 
@@ -122,7 +132,7 @@ pip install -r requirements.txt
 pytest -q
 ```
 
-پوشش تست: geometry، Near، feasibility matching، solver کوچک، و endpoint `/optimize`.
+پوشش تست: geometry، Near، feasibility matching، solver کوچک، `/optimize`، و pipeline اتوبوس (`/optimize-bus`، clustering، assignment، station snap).
 
 ## متغیرهای محیطی
 
@@ -135,6 +145,8 @@ pytest -q
 
 - `GET /health`
 - `POST /optimize`
+- `POST /optimize-bus` — ناوگان اتوبوس (ظرفیت ۴۴، یک ایستگاه per route)
+- `GET|PUT|DELETE /scenario-bus` — ذخیره/بارگذاری سناریوی اتوبوس (جدا از تاکسی)
 
 ```json
 {

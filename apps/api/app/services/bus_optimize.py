@@ -3,8 +3,9 @@ pipeline بهینه‌سازی اتوبوس:
 
 1) چک ظرفیت ناوگان
 2) خوشه‌بندی مسافر (سقف ۴۴) + ایستگاه medoid
-3) تخصیص اتوبوس به ایستگاه (کمینه‌هزینه)
-4) مسیر: مبدأ اتوبوس → ایستگاه → مقصد (+ هندسه OSRM)
+3) snap ایستگاه روی جاده (کمینه دسترسی مسافرها)
+4) تخصیص اتوبوس به ایستگاه (depot→station + station→destination)
+5) مسیر: مبدأ اتوبوس → ایستگاه → مقصد (+ هندسه OSRM و متریک صادقانه)
 """
 
 from __future__ import annotations
@@ -14,8 +15,13 @@ import math
 import time
 
 from app.domain.bus_assign import assign_buses_to_clusters
-from app.domain.bus_cluster import cluster_passengers
-from app.domain.geometry import approximate_road_m
+from app.domain.bus_cluster import (
+    PassengerCluster,
+    choose_best_station,
+    cluster_passengers,
+    station_candidates,
+)
+from app.domain.geometry import approximate_road_m, path_length_haversine_m
 from app.models import (
     BUS_CAPACITY,
     BusOptimizeMetrics,
@@ -26,9 +32,37 @@ from app.models import (
     LatLng,
     RouteStop,
 )
-from app.services.osrm import fetch_routes_geometries
+from app.services import osrm as osrm_svc
 
 logger = logging.getLogger(__name__)
+
+
+async def _finalize_stations_on_road(
+    clusters: list[PassengerCluster],
+    passengers: list,
+) -> tuple[list[PassengerCluster], bool]:
+    """هر خوشه: کاندید → OSRM nearest → بهترین دسترسی برای همه مسافرها."""
+    final: list[PassengerCluster] = []
+    snap_flags: list[bool] = []
+    for cluster in clusters:
+        idxs = cluster.passenger_indices
+        cands = station_candidates(idxs, passengers)
+        snaps = [await osrm_svc.snap_to_road(c.lat, c.lng) for c in cands]
+        fallback = LatLng(lat=cluster.station_lat, lng=cluster.station_lng)
+        station, snapped = choose_best_station(
+            cands, snaps, idxs, passengers, fallback
+        )
+        snap_flags.append(snapped)
+        final.append(
+            PassengerCluster(
+                passenger_indices=idxs,
+                station_lat=station.lat,
+                station_lng=station.lng,
+                station_passenger_index=cluster.station_passenger_index,
+            )
+        )
+    stations_snapped = all(snap_flags) if snap_flags else False
+    return final, stations_snapped
 
 
 async def run_bus_optimize(req: BusOptimizeRequest) -> BusOptimizeResponse:
@@ -56,7 +90,6 @@ async def run_bus_optimize(req: BusOptimizeRequest) -> BusOptimizeResponse:
     clusters = cluster_passengers(passengers, n_buses=n_b, capacity=BUS_CAPACITY)
     if clusters is None:
         elapsed = time.perf_counter() - t0
-        # ظرفیت ناوگان قبلاً چک شده؛ این حالت باید نادر باشد
         return BusOptimizeResponse(
             routes=[],
             stations=[],
@@ -68,7 +101,11 @@ async def run_bus_optimize(req: BusOptimizeRequest) -> BusOptimizeResponse:
             ),
         )
 
-    bus_of_cluster = assign_buses_to_clusters(buses, clusters)
+    clusters, stations_snapped = await _finalize_stations_on_road(
+        clusters, passengers
+    )
+
+    bus_of_cluster = assign_buses_to_clusters(buses, clusters, destination)
     if any(b is None for b in bus_of_cluster):
         elapsed = time.perf_counter() - t0
         return BusOptimizeResponse(
@@ -140,8 +177,11 @@ async def run_bus_optimize(req: BusOptimizeRequest) -> BusOptimizeResponse:
         )
 
     road_geometry = await _attach_road_geometries(routes)
-    # اگر OSRM فاصله بهتری داد، distance را از path عوض نمی‌کنیم مگر بخواهیم —
-    # فعلاً فاصله approximate مانده؛ source approximate مگر road ok
+    for route in routes:
+        if route.path_is_road and len(route.path) >= 2:
+            route.distance_m = path_length_haversine_m(route.path)
+
+    all_road = bool(routes) and all(r.path_is_road for r in routes)
     distances = [r.distance_m for r in routes]
     elapsed = time.perf_counter() - t0
     covered = {pid for r in routes for pid in r.passenger_ids}
@@ -157,9 +197,10 @@ async def run_bus_optimize(req: BusOptimizeRequest) -> BusOptimizeResponse:
             solve_time_sec=round(elapsed, 4),
             full_coverage=len(covered) == n_p,
             capacity=BUS_CAPACITY,
-            distance_source="approximate",
-            approximate=True,
+            distance_source="osrm" if all_road else "approximate",
+            approximate=not all_road,
             road_geometry=road_geometry,
+            stations_snapped=stations_snapped,
         ),
         status="ok",
     )
@@ -178,6 +219,7 @@ def _empty_metrics(elapsed: float) -> BusOptimizeMetrics:
         distance_source="approximate",
         approximate=True,
         road_geometry=False,
+        stations_snapped=False,
     )
 
 
@@ -187,7 +229,7 @@ async def _attach_road_geometries(routes: list[DriverRoute]) -> bool:
     stop_lists = [
         [LatLng(lat=s.lat, lng=s.lng) for s in r.stops] for r in routes
     ]
-    geoms = await fetch_routes_geometries(stop_lists)
+    geoms = await osrm_svc.fetch_routes_geometries(stop_lists)
     any_road = False
     for route, geom in zip(routes, geoms, strict=True):
         if geom and len(geom) >= 2:

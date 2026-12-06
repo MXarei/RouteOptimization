@@ -1,5 +1,6 @@
 """
 تخصیص یک‌به‌یک اتوبوس به ایستگاه با کمینه‌کردن مجموع فاصله.
+هزینه = خانهٔ اتوبوس → ایستگاه + ایستگاه → مقصد.
 """
 
 from __future__ import annotations
@@ -7,13 +8,14 @@ from __future__ import annotations
 from ortools.sat.python import cp_model
 
 from app.domain.bus_cluster import PassengerCluster
-from app.domain.geometry import haversine_m
-from app.models import NamedPoint
+from app.domain.geometry import approximate_road_m
+from app.models import LatLng, NamedPoint
 
 
 def assign_buses_to_clusters(
     buses: list[NamedPoint],
     clusters: list[PassengerCluster],
+    destination: LatLng,
 ) -> list[int | None]:
     """
     برای هر خوشه، اندیس اتوبوس تخصیص‌یافته را برمی‌گرداند.
@@ -26,16 +28,21 @@ def assign_buses_to_clusters(
     if n_b < n_c:
         return [None] * n_c
 
-    # هزینه تقریبی خانهٔ اتوبوس → ایستگاه (متر، صحیح)
     cost = [
         [
             int(
                 round(
-                    haversine_m(
+                    approximate_road_m(
                         buses[b].lat,
                         buses[b].lng,
                         clusters[c].station_lat,
                         clusters[c].station_lng,
+                    )
+                    + approximate_road_m(
+                        clusters[c].station_lat,
+                        clusters[c].station_lng,
+                        destination.lat,
+                        destination.lng,
                     )
                 )
             )
@@ -58,7 +65,6 @@ def assign_buses_to_clusters(
     solver.parameters.max_time_in_seconds = 10.0
     status = solver.Solve(model)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        # fallback حریصانه
         return _greedy(cost)
 
     assignment: list[int | None] = [None] * n_c

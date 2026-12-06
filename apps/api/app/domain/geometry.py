@@ -32,3 +32,14 @@ def haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 def approximate_road_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     """تقریب فاصله جاده‌ای ≈ Haversine × 1.3 (وقتی OSRM نباشد)."""
     return haversine_m(lat1, lng1, lat2, lng2) * ROAD_FACTOR
+
+
+def path_length_haversine_m(points: list[object]) -> float:
+    """مجموع Haversine روی نقاط متوالی مسیر (اشیاء با .lat/.lng)."""
+    if len(points) < 2:
+        return 0.0
+    total = 0.0
+    for i in range(len(points) - 1):
+        a, b = points[i], points[i + 1]
+        total += haversine_m(a.lat, a.lng, b.lat, b.lng)  # type: ignore[attr-defined]
+    return total

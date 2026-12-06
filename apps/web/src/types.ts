@@ -146,6 +146,8 @@ export interface BusOptimizeMetrics {
   distance_source: "osrm" | "approximate";
   approximate: boolean;
   road_geometry?: boolean;
+  /** همهٔ ایستگاه‌ها روی شبکهٔ جاده snap شده‌اند */
+  stations_snapped?: boolean;
 }
 
 export interface BusOptimizeResponse {
