@@ -1,6 +1,7 @@
 import type { SavedBusScenario, SavedScenario } from "./storage";
 import type {
   BusOptimizeResponse,
+  BusStation,
   LatLng,
   OptimizeResponse,
   Point,
@@ -49,13 +50,20 @@ export async function optimizeBusRoutes(
   buses: Point[],
   passengers: Point[],
   destination: LatLng,
+  opts?: { resetStations?: boolean; stations?: BusStation[] },
 ): Promise<BusOptimizeResponse> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}/optimize-bus`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ buses, passengers, destination }),
+      body: JSON.stringify({
+        buses,
+        passengers,
+        destination,
+        reset_stations: opts?.resetStations ?? false,
+        stations: opts?.resetStations ? [] : (opts?.stations ?? []),
+      }),
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

@@ -66,12 +66,22 @@ export interface RouteStop {
   lng: number;
 }
 
+export type LandmarkKind =
+  | "roundabout"
+  | "four_way"
+  | "traffic_signal"
+  | "named_place"
+  | "arterial"
+  | "none";
+
 export interface BusStation {
   id: string;
   lat: number;
   lng: number;
   passenger_ids: string[];
   bus_id?: string | null;
+  on_arterial?: boolean;
+  landmark_kind?: LandmarkKind;
 }
 
 export interface DriverRoute {
@@ -143,11 +153,12 @@ export interface BusOptimizeMetrics {
   solve_time_sec: number;
   full_coverage: boolean;
   capacity: number;
-  distance_source: "osrm" | "approximate";
+  distance_source: "osrm" | "arterial" | "approximate";
   approximate: boolean;
   road_geometry?: boolean;
   /** همهٔ ایستگاه‌ها روی شبکهٔ جاده snap شده‌اند */
   stations_snapped?: boolean;
+  stations_locked?: boolean;
 }
 
 export interface BusOptimizeResponse {

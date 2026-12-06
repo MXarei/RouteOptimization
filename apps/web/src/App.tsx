@@ -995,7 +995,7 @@ export default function App() {
     QUALITY_OPTIONS.find((q) => q.id === quality)?.hint ?? "";
 
   // دکمه Optimize → تاکسی: /optimize | اتوبوس: /optimize-bus
-  const runOptimize = async () => {
+  const runOptimize = async (resetStations = false) => {
     if (!activeDestination || !canOptimize) return;
     if (isBus) {
       const bFix = dedupeById(buses);
@@ -1017,6 +1017,10 @@ export default function App() {
           bFix.points,
           pFix.points,
           activeDestination,
+          {
+            resetStations,
+            stations: resetStations ? [] : busStations,
+          },
         );
         if (res.status !== "ok") {
           setBusRoutes([]);
@@ -1028,7 +1032,9 @@ export default function App() {
           setBusStations(res.stations);
           setBusMetrics(res.metrics);
           setHint(
-            `اتوبوس: ${res.stations.length} ایستگاه · ${res.metrics.buses_used} اتوبوس فعال — در دیتابیس ذخیره شد.`,
+            res.metrics.stations_locked
+              ? `اتوبوس: ${res.stations.length} ایستگاه قفل · ${res.metrics.buses_used} اتوبوس — مختصات ایستگاه حفظ شد.`
+              : `اتوبوس: ${res.stations.length} ایستگاه · ${res.metrics.buses_used} اتوبوس فعال — در دیتابیس ذخیره شد.`,
           );
           setSaveStatus("Optimize «اتوبوس» ذخیره شد ✓");
           if (res.routes[0]) setSelectedRouteKey(routeKey(res.routes[0]));
@@ -1618,7 +1624,7 @@ export default function App() {
             <button
               type="button"
               disabled={!canOptimize}
-              onClick={runOptimize}
+              onClick={() => void runOptimize(false)}
               title={optimizeBlockedReason ?? undefined}
               className={`rounded-xl px-4 py-3 text-sm font-bold text-white transition disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 ${
                 isBus
@@ -1642,6 +1648,18 @@ export default function App() {
                     ? "Optimize — ایستگاه و مسیر اتوبوس"
                     : "Optimize — محاسبه مسیرها"}
             </button>
+
+            {isBus && (
+              <button
+                type="button"
+                disabled={!canOptimize || busy}
+                onClick={() => void runOptimize(true)}
+                title="ایستگاه‌ها از نو روی خیابان اصلی ساخته می‌شوند"
+                className="rounded-xl border border-violet-500/60 bg-transparent px-4 py-3 text-sm font-bold text-violet-200 transition enabled:hover:bg-violet-950/50 disabled:cursor-not-allowed disabled:border-slate-700 disabled:text-slate-500"
+              >
+                بازنشانی ایستگاه‌ها
+              </button>
+            )}
 
             {optimizeBlockedReason && (
               <p className="rounded-lg border border-amber-700/50 bg-amber-950/40 px-3 py-2 text-xs text-amber-200">

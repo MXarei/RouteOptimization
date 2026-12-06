@@ -153,6 +153,10 @@ async def assign_buses_and_stations(
                 continue
             seen.add(key)
             opts.append((pt, was_snap))
+        # اگر حداقل یک اسنپ روی خیابان اصلی موفق بود، کاندیدهای کوچه را دور بریز.
+        arterial_only = [o for o in opts if o[1]]
+        if arterial_only:
+            opts = arterial_only
         if not opts:
             fb = LatLng(lat=cluster.station_lat, lng=cluster.station_lng)
             opts.append((fb, False))

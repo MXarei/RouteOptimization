@@ -19,6 +19,19 @@ const UNASSIGNED = "#94a3b8";
 const DEST_COLOR = "#ef4444";
 const STATION_COLOR = "#a855f7";
 
+const LANDMARK_FA: Record<string, string> = {
+  roundabout: "میدان",
+  four_way: "چهارراه",
+  traffic_signal: "چراغ راهنما",
+  named_place: "مکان شاخص",
+  arterial: "خیابان اصلی",
+};
+
+function landmarkLabel(kind?: string | null): string {
+  if (!kind || kind === "none") return "";
+  return LANDMARK_FA[kind] ?? "";
+}
+
 function carIcon(color: string, label?: string) {
   const tag = label
     ? `<span style="
@@ -576,6 +589,9 @@ export default function MapView({
               </Tooltip>
               <Popup>
                 ایستگاه {s.id}
+                {landmarkLabel(s.landmark_kind)
+                  ? ` · ${landmarkLabel(s.landmark_kind)}`
+                  : ""}
                 <br />
                 {s.passenger_ids.length} مسافر
                 {s.bus_id ? ` → اتوبوس ${s.bus_id}` : ""}

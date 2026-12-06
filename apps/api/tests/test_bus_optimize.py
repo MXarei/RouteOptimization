@@ -106,7 +106,9 @@ def test_optimize_bus_rejects_over_fleet_capacity(client: TestClient):
     assert r.status_code == 422
 
 
-def _stub_osrm(monkeypatch, *, geoms=None, snap=None, road=None):
+def _stub_osrm(monkeypatch, *, geoms=None, snap=None, road=None, arterial=None, landmark=None):
+    from app.services import arterial as arterial_mod
+    from app.services import arterial_route as arterial_route_mod
     from app.services import osrm as osrm_mod
 
     async def _geoms(stop_lists, concurrency=6):
@@ -119,14 +121,47 @@ def _stub_osrm(monkeypatch, *, geoms=None, snap=None, road=None):
             return snap(lat, lng)
         return None
 
-    async def _road(a, b, base_url=None, timeout_sec=20.0):
+    async def _road(a, b, base_url=None, timeout_sec=20.0, client=None):
         if road is not None:
             return road(a, b)
         return None  # fallback approximate in service
 
+    async def _arterial(lat, lng, radius_m=900.0, timeout_sec=20.0):
+        if arterial is None:
+            return None
+        return arterial(lat, lng)
+
+    async def _landmark(lat, lng, radius_m=1500.0):
+        if landmark is not None:
+            return landmark(lat, lng)
+        if arterial is not None:
+            pt = arterial(lat, lng)
+            if pt is None:
+                return None
+            return pt, "arterial"
+        return LatLng(lat=lat, lng=lng), "arterial"
+
+    def _arterial_waypoints(points):
+        if geoms is not None:
+            # Reuse geometry stub shape: one synthetic path from first→last.
+            stops = list(points)
+            if len(stops) < 2:
+                return None
+            return [
+                stops[0],
+                LatLng(lat=stops[0].lat + 0.01, lng=stops[0].lng),
+                *stops[1:],
+            ]
+        return None
+
     monkeypatch.setattr(osrm_mod, "fetch_routes_geometries", _geoms)
     monkeypatch.setattr(osrm_mod, "snap_to_road", _snap)
     monkeypatch.setattr(osrm_mod, "road_distance_m", _road)
+    monkeypatch.setattr(arterial_mod, "snap_to_arterial", _arterial)
+    monkeypatch.setattr(arterial_mod, "snap_to_landmark", _landmark)
+    monkeypatch.setattr(
+        arterial_route_mod, "route_waypoints_on_arterial", _arterial_waypoints
+    )
 
 
 @pytest.mark.asyncio
@@ -151,13 +186,14 @@ async def test_run_bus_optimize_ok(monkeypatch):
     res = await run_bus_optimize(req)
     assert res.status == "ok"
     assert len(res.stations) >= 1
-    assert len(res.routes) == len(res.stations)
-    assert all(len(r.stops) == 3 for r in res.routes)
-    assert all(r.stops[1].kind == "station" for r in res.routes)
+    assert len(res.routes) >= 1
+    assert all(r.stops[0].kind == "station" for r in res.routes)
+    assert all(s.kind != "driver" for r in res.routes for s in r.stops)
+    assert all(r.stops[-1].kind == "destination" for r in res.routes)
     assert res.metrics.full_coverage
     assert res.metrics.capacity == BUS_CAPACITY
     assert res.metrics.approximate is True
-    assert res.metrics.stations_snapped is False
+    assert res.metrics.stations_locked is True
 
 
 def test_optimize_bus_endpoint(client: TestClient, monkeypatch):
@@ -189,20 +225,23 @@ async def test_run_bus_optimize_osrm_metrics_when_all_road(monkeypatch):
     def geoms(stop_lists):
         out = []
         for stops in stop_lists:
-            out.append(
-                [
-                    stops[0],
-                    LatLng(lat=stops[0].lat + 0.01, lng=stops[0].lng),
-                    stops[1],
-                    stops[2],
-                ]
-            )
+            if len(stops) >= 2:
+                out.append(
+                    [
+                        stops[0],
+                        LatLng(lat=stops[0].lat + 0.01, lng=stops[0].lng),
+                        *stops[1:],
+                    ]
+                )
+            else:
+                out.append(list(stops))
         return out
 
     _stub_osrm(
         monkeypatch,
         geoms=geoms,
         snap=lambda lat, lng: LatLng(lat=lat, lng=lng),
+        arterial=lambda lat, lng: LatLng(lat=lat, lng=lng),
     )
 
     buses = [NamedPoint(id="b1", lat=32.64, lng=51.66)]
@@ -218,8 +257,151 @@ async def test_run_bus_optimize_osrm_metrics_when_all_road(monkeypatch):
     assert res.status == "ok"
     assert res.metrics.road_geometry is True
     assert res.metrics.approximate is False
-    assert res.metrics.distance_source == "osrm"
+    assert res.metrics.distance_source == "arterial"
     assert res.metrics.stations_snapped is True
+    assert res.metrics.stations_locked is True
+    assert res.routes[0].stops[0].kind == "station"
+
+
+@pytest.mark.asyncio
+async def test_first_solve_route_starts_at_station_not_bus_home(monkeypatch):
+    main = LatLng(lat=32.7022, lng=51.6491)
+    _stub_osrm(
+        monkeypatch,
+        landmark=lambda lat, lng: (main, "four_way"),
+        arterial=lambda lat, lng: main,
+    )
+    req = BusOptimizeRequest(
+        buses=[NamedPoint(id="b1", lat=32.658, lng=51.670)],
+        passengers=[
+            NamedPoint(id=f"p{i}", lat=32.7020 + i * 0.0001, lng=51.6490)
+            for i in range(3)
+        ],
+        destination=LatLng(lat=33.0554, lng=51.5065),
+        reset_stations=True,
+    )
+    res = await run_bus_optimize(req)
+    assert res.status == "ok"
+    assert res.metrics.stations_locked is True
+    r = res.routes[0]
+    assert r.stops[0].kind == "station"
+    assert all(s.kind != "driver" for s in r.stops)
+    assert r.stops[-1].kind == "destination"
+    assert r.stops[0].lat == pytest.approx(main.lat)
+    assert r.driver_id == "b1"
+
+
+@pytest.mark.asyncio
+async def test_first_solve_caps_stations_at_five(monkeypatch):
+    def _lm(lat, lng):
+        return LatLng(lat=round(lat, 4), lng=round(lng, 4)), "arterial"
+
+    _stub_osrm(monkeypatch, landmark=_lm, arterial=lambda lat, lng: LatLng(lat=lat, lng=lng))
+    pax = []
+    for k in range(8):
+        pax.append(NamedPoint(id=f"a{k}", lat=32.70 + k * 0.002, lng=51.64))
+        pax.append(NamedPoint(id=f"b{k}", lat=32.71 + k * 0.002, lng=51.66))
+        pax.append(NamedPoint(id=f"c{k}", lat=32.69 + k * 0.002, lng=51.65))
+    req = BusOptimizeRequest(
+        buses=[NamedPoint(id="b1", lat=32.70, lng=51.65)],
+        passengers=pax,
+        destination=LatLng(lat=33.05, lng=51.50),
+        reset_stations=True,
+    )
+    res = await run_bus_optimize(req)
+    assert res.status == "ok"
+    by_bus = [s for s in res.stations if s.bus_id == "b1"]
+    assert 1 <= len(by_bus) <= 5
+    assert len(res.routes) == 1
+    n_st_stops = sum(1 for s in res.routes[0].stops if s.kind == "station")
+    assert n_st_stops == len(by_bus)
+
+
+@pytest.mark.asyncio
+async def test_optimize_second_call_does_not_move_locked_station(monkeypatch):
+    from app.models import BusStation
+
+    main = LatLng(lat=32.7022, lng=51.6491)
+    _stub_osrm(monkeypatch, landmark=lambda lat, lng: (LatLng(lat=lat, lng=lng), "arterial"))
+    locked = [
+        BusStation(
+            id="s1",
+            lat=main.lat,
+            lng=main.lng,
+            passenger_ids=["p1"],
+            bus_id="b1",
+            on_arterial=True,
+            landmark_kind="four_way",
+        )
+    ]
+    req = BusOptimizeRequest(
+        buses=[NamedPoint(id="b1", lat=32.70, lng=51.65)],
+        passengers=[NamedPoint(id="p1", lat=32.7025, lng=51.6495)],
+        destination=LatLng(lat=33.05, lng=51.50),
+        stations=locked,
+        reset_stations=False,
+    )
+    res = await run_bus_optimize(req)
+    assert res.stations[0].lat == pytest.approx(main.lat)
+    assert res.stations[0].lng == pytest.approx(main.lng)
+    assert res.metrics.stations_locked is True
+
+
+@pytest.mark.asyncio
+async def test_station_prefers_arterial_over_alley_snap(monkeypatch):
+    """اسنپ کوچه (OSRM) نباید استفاده شود؛ فقط خیابان اصلی."""
+    alley = LatLng(lat=32.679851, lng=51.676582)
+    main = LatLng(lat=32.6792, lng=51.6735)
+    osrm_hits: list[tuple[float, float]] = []
+
+    def _osrm_snap(lat, lng):
+        osrm_hits.append((lat, lng))
+        return LatLng(lat=lat, lng=lng)
+
+    _stub_osrm(
+        monkeypatch,
+        snap=_osrm_snap,
+        arterial=lambda lat, lng: main,
+    )
+
+    req = BusOptimizeRequest(
+        buses=[NamedPoint(id="b1", lat=32.658, lng=51.670)],
+        passengers=[NamedPoint(id="p1", lat=alley.lat, lng=alley.lng)],
+        destination=LatLng(lat=33.0554, lng=51.5065),
+    )
+    res = await run_bus_optimize(req)
+    assert res.status == "ok"
+    assert len(res.stations) == 1
+    st = res.stations[0]
+    assert st.lat == pytest.approx(main.lat)
+    assert st.lng == pytest.approx(main.lng)
+    assert res.metrics.stations_snapped is True
+    assert res.routes[0].stops[0].lat == pytest.approx(main.lat)
+    assert res.routes[0].stops[0].lng == pytest.approx(main.lng)
+    assert osrm_hits == []
+
+
+@pytest.mark.asyncio
+async def test_station_never_uses_osrm_alley_when_arterial_missing(monkeypatch):
+    """اگر شریانی پیدا نشد، به کوچهٔ OSRM برنگرد — مسئله نشدنی است."""
+    alley = LatLng(lat=32.7025, lng=51.6500)
+
+    _stub_osrm(
+        monkeypatch,
+        snap=lambda lat, lng: LatLng(lat=lat + 0.001, lng=lng + 0.001),
+        arterial=lambda lat, lng: None,
+        landmark=lambda lat, lng: None,
+    )
+
+    req = BusOptimizeRequest(
+        buses=[NamedPoint(id="b1", lat=32.700, lng=51.648)],
+        passengers=[NamedPoint(id="p1", lat=alley.lat, lng=alley.lng)],
+        destination=LatLng(lat=33.0554, lng=51.5065),
+        reset_stations=True,
+    )
+    res = await run_bus_optimize(req)
+    assert res.status == "infeasible"
+    assert res.stations == []
 
 
 @pytest.mark.asyncio

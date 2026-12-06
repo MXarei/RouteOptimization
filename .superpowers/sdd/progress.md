@@ -1,17 +1,31 @@
-# Bus optimize hardening — SDD progress
+# Bus plan stable stations — SDD progress
 
-Plan: `docs/superpowers/plans/2026-12-06-bus-optimize-hardening.md`
+Plan: `docs/superpowers/plans/2026-12-06-bus-plan-stable-stations.md`
 
 ## Ledger
 
-- Task 1: complete (commits via squash commit 7d4b5d1)
-- Task 2: complete
-- Task 3: complete
-- Task 4: complete (note: shared dest makes leg2 constant for argmin)
-- Task 5: complete
-- Task 6: complete
-- Task 7: complete — bus tests green; commit `7d4b5d1` feat(bus): harden clustering, on-road stations, and metrics
+- Task 1: complete in working tree (models + test_bus_models). pytest/git blocked by host STATUS_DLL_INIT_FAILED. Review: spec fields present.
+- Task 2: complete in working tree (`snap_to_landmark_geometry` + tests). No pytest run.
+- Task 3: complete in working tree (`run_bus_optimize` first-solve, S1 start, cap 5).
+- Task 4: complete in working tree (`apply_locked_plan` + tests + optimize locked path).
+- Task 5: complete in working tree (API stations/reset, UI reset button, landmark popup).
+
+## Blocker
+
+Shell cannot spawn processes (`0xC0000142`). Commits and pytest not executed. User should run:
+
+```
+cd E:\Projects\Driver\apps\api
+.venv\Scripts\python.exe -m pytest tests\test_bus_models.py tests\test_landmark_snap.py tests\test_bus_plan.py tests\test_bus_optimize.py -v
+```
+
+Then restart API and Web, Optimize, then Optimize دوباره.
 
 ## Minor findings (roll up)
 
-- With a single shared destination, `station→destination` is identical for all buses per cluster, so it does not change optimal bipartite matching; kept in cost per spec.
+- Drag-snap of stations deferred (plan YAGNI).
+- SDD subagents could not run tests; controller continued inline after Task 1 BLOCKED.
+
+## Addendum
+
+- Arterial-only bus corridor geometry (choice A): `arterial_route.py`; no alley OSRM fallback. Spec updated.

@@ -158,9 +158,32 @@ class RouteStop(BaseModel):
 
 
 BUS_CAPACITY = 44
+BUS_MAX_STATIONS = 5
+BUS_NEW_STATION_MIN_M = 700.0
+BUS_EMPTY_STATION_KEEP_M = 600.0
+BUS_LANDMARK_NEAR_M = 400.0
 # تعادل دقت: دسترسی مسافر مهم‌تر از حرکت اتوبوس (وزن ۲:۱)
 BUS_WEIGHT_ACCESS = 2.0
 BUS_WEIGHT_BUS = 1.0
+
+LandmarkKind = Literal[
+    "roundabout",
+    "four_way",
+    "traffic_signal",
+    "named_place",
+    "arterial",
+    "none",
+]
+
+
+class BusStation(BaseModel):
+    id: str
+    lat: float
+    lng: float
+    passenger_ids: list[str]
+    bus_id: str | None = None
+    on_arterial: bool = False
+    landmark_kind: LandmarkKind = "none"
 
 
 class BusOptimizeRequest(BaseModel):
@@ -169,6 +192,8 @@ class BusOptimizeRequest(BaseModel):
     buses: list[NamedPoint]
     passengers: list[NamedPoint]
     destination: LatLng
+    stations: list[BusStation] = Field(default_factory=list)
+    reset_stations: bool = False
 
     @field_validator("buses")
     @classmethod
@@ -204,14 +229,6 @@ class BusOptimizeRequest(BaseModel):
         return self
 
 
-class BusStation(BaseModel):
-    id: str
-    lat: float
-    lng: float
-    passenger_ids: list[str]
-    bus_id: str | None = None
-
-
 class BusOptimizeMetrics(BaseModel):
     total_distance_m: float
     mean_distance_m: float
@@ -221,11 +238,12 @@ class BusOptimizeMetrics(BaseModel):
     solve_time_sec: float
     full_coverage: bool
     capacity: int = BUS_CAPACITY
-    distance_source: Literal["osrm", "approximate"]
+    distance_source: Literal["osrm", "arterial", "approximate"]
     approximate: bool
     road_geometry: bool = False
-    """True وقتی همهٔ ایستگاه‌ها با OSRM /nearest روی جاده snap شده‌اند."""
+    """True وقتی همهٔ ایستگاه‌ها روی خیابان شریانی یا، در نبود آن، شبکهٔ جاده snap شده‌اند."""
     stations_snapped: bool = False
+    stations_locked: bool = False
 
 
 class BusOptimizeResponse(BaseModel):
