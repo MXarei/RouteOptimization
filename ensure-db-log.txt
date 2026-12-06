@@ -1,0 +1,3 @@
+DB ensure: postgres@localhost:5432  target=RouteOptimization  schema=RouteOptimization
+Database "RouteOptimization" already exists.
+Schema applied on "RouteOptimization".

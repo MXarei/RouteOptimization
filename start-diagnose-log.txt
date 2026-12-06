@@ -1,0 +1,25 @@
+=== diagnose Sun 12/06/2026  9:30:06.88 === 
+ 
+--- python --- 
+C:\Python\python.exe
+Python 3.13.2
+ 
+--- .env --- 
+# Database connection — edit these values for your Postgres
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=Abc#1234
+DB_NAME=RouteOptimization
+DATABASE_SCHEMA=RouteOptimization
+
+# Optional override (if set, wins over DB_* fields):
+# DATABASE_URL=postgresql+asyncpg://postgres:Abc%231234@localhost:5432/RouteOptimization
+ 
+--- ensure_db.py --- 
+DB ensure: postgres@localhost:5432  target=RouteOptimization  schema=RouteOptimization
+Database "RouteOptimization" already exists.
+Schema applied on "RouteOptimization".
+ensure_db exit=0 
+ 
+--- ports --- 

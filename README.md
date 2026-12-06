@@ -58,17 +58,28 @@ Schema داخل DB هم `RouteOptimization` است (جداول مثل `RouteOpti
 
 اتصال فعلی API از `apps/api/.env` خوانده می‌شود:
 
-```text
-Server=localhost;Port=5432;Database=postgres;User Id=postgres;Password=Abc#1234
-Schema=RouteOptimization
+```env
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=Abc#1234
+DB_NAME=RouteOptimization
+DATABASE_SCHEMA=RouteOptimization
 ```
 
-اعمال schema روی سرور:
+نمونه: `apps/api/.env.example`
+
+هنگام Run (`RouteOptimization-Start.bat` / `scripts/start-all.cmd`):
+اسکریپت `scripts/ensure_db.py` اگر دیتابیس `DB_NAME` نبود می‌سازد و schema را اعمال می‌کند.
+اگر Postgres خاموش باشد، برنامه با JSON fallback بالا می‌آید.
+
+اعمال دستی schema:
 
 ```bat
 cd /d E:\Projects\Driver
 scripts\apply-schema-remote.cmd
 ```
+
 
 سپس در venv:
 
@@ -166,6 +177,7 @@ pytest -q
 قبل از Optimize باید `1 ≤ |P| ≤ 3 × |D|` باشد (مسافر کمتر از ظرفیت مجاز است؛ بیشتر از ظرفیت `422`).
 طریقه اجرا:
 
+ابتدا در ..\apps\api\.env اطلاعات database را وارد نمایید
 
 پنجره ۱ — API
 

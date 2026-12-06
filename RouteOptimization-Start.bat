@@ -1,4 +1,11 @@
 @echo off
-REM Double-click this file to start everything
-cd /d E:\Projects\Driver
-call scripts\start-all.cmd
+cd /d "%~dp0"
+title RouteOptimization Launcher
+echo Starting from: %CD%
+echo.
+call "%~dp0scripts\start-all.cmd"
+echo.
+echo start-all exit code: %ERRORLEVEL%
+echo If windows closed too fast, open: start-all-log.txt
+echo.
+pause

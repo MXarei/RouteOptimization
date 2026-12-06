@@ -6,6 +6,7 @@ import os
 from collections.abc import AsyncGenerator
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
 from sqlalchemy import text
@@ -18,15 +19,34 @@ from sqlalchemy.ext.asyncio import (
 _API_DIR = Path(__file__).resolve().parents[1]
 load_dotenv(_API_DIR / ".env")
 
-DEFAULT_URL = (
-    "postgresql+asyncpg://postgres:Abc%231234@localhost:5432/postgres"
-)
+DEFAULT_HOST = "localhost"
+DEFAULT_PORT = "5432"
+DEFAULT_USER = "postgres"
+DEFAULT_PASSWORD = "Abc#1234"
+DEFAULT_DB = "RouteOptimization"
 DEFAULT_SCHEMA = "RouteOptimization"
+
+
+def _build_url_from_parts() -> str:
+    host = (os.getenv("DB_HOST") or DEFAULT_HOST).strip()
+    port = (os.getenv("DB_PORT") or DEFAULT_PORT).strip()
+    user = (os.getenv("DB_USER") or DEFAULT_USER).strip()
+    password = os.getenv("DB_PASSWORD")
+    if password is None:
+        password = DEFAULT_PASSWORD
+    db_name = (os.getenv("DB_NAME") or DEFAULT_DB).strip() or DEFAULT_DB
+    return (
+        f"postgresql+asyncpg://{quote_plus(user)}:{quote_plus(password)}"
+        f"@{host}:{port}/{db_name}"
+    )
 
 
 @lru_cache
 def get_database_url() -> str:
-    return os.getenv("DATABASE_URL", DEFAULT_URL).strip()
+    explicit = (os.getenv("DATABASE_URL") or "").strip()
+    if explicit:
+        return explicit
+    return _build_url_from_parts()
 
 
 @lru_cache
