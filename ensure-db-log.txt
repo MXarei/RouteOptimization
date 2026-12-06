@@ -1,3 +1,5 @@
-DB ensure: postgres@localhost:5432  target=RouteOptimization  schema=RouteOptimization
-Database "RouteOptimization" already exists.
-Schema applied on "RouteOptimization".
+DB ensure: postgres@localhost:5432  target=postgres  schema=RouteOptimization
+Database "postgres" already exists.
+Schema applied on database "postgres".
+Verified schema "RouteOptimization" tables: drivers, optimize_metrics, passengers, routes, scenarios
+In DataGrip: Host=localhost Port=5432 Database=postgres User=postgres — then open schema "RouteOptimization".

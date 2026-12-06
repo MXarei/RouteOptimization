@@ -28,8 +28,9 @@ echo [2/5] pip install
 if errorlevel 1 goto :fail
 
 echo [3/5] ensure_db
-"apps\api\.venv\Scripts\python.exe" "scripts\ensure_db.py" >> "%LOG%" 2>&1
-type "ensure-db-log.txt" 2>nul
+"apps\api\.venv\Scripts\python.exe" "scripts\ensure_db.py" > "ensure-db-log.txt" 2>&1
+type "ensure-db-log.txt"
+type "ensure-db-log.txt" >> "%LOG%"
 REM ensure_db returning non-zero is non-fatal
 
 echo [4/5] npm modules

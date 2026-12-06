@@ -138,7 +138,22 @@ def main() -> int:
         conn2.autocommit = True
         with conn2.cursor() as cur:
             cur.execute(sql_text)
-        print(f"Schema applied on \"{db_name}\".")
+            cur.execute(
+                """
+                SELECT table_name
+                FROM information_schema.tables
+                WHERE table_schema = %s
+                ORDER BY table_name
+                """,
+                (schema,),
+            )
+            tables = [row[0] for row in cur.fetchall()]
+        print(f"Schema applied on database \"{db_name}\".")
+        print(f"Verified schema \"{schema}\" tables: {', '.join(tables) or '(none)'}")
+        print(
+            f"In DataGrip: Host={host} Port={port} Database={db_name} "
+            f"User={user} — then open schema \"{schema}\"."
+        )
         return 0
     except Exception as exc:  # noqa: BLE001
         print(f"ERROR applying schema: {exc}", file=sys.stderr)
