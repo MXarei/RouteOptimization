@@ -1,12 +1,4 @@
-=== start-all Sun 12/06/2026 15:05:01.26 === 
+=== start-all Mon 12/07/2026  8:12:49.90 === 
 Project: E:\Projects\Driver
 OK 
-
-[notice] A new release of pip is available: 24.3.1 -> 26.3
-[notice] To update, run: E:\Projects\Driver\apps\api\.venv\Scripts\python.exe -m pip install --upgrade pip
-DB ensure: postgres@localhost:5432  target=postgres  schema=RouteOptimization
-Database "postgres" already exists.
-Schema applied on database "postgres".
-Verified schema "RouteOptimization" tables: drivers, optimize_metrics, passengers, routes, scenarios
-In DataGrip: Host=localhost Port=5432 Database=postgres User=postgres — then open schema "RouteOptimization".
-API is UP (attempt 1): http://127.0.0.1:8000/health
+^C
